@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f5d4a">
+<title>Il mio denaro</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  :root {
+    --paper: #f6f3ec; --surface: #fffdf8; --ink: #1f2a24; --muted: #6b7468;
+    --line: #e2dccd; --pine: #2f5d4a; --rust: #a4472e; --gold: #b38a2e;
+    color-scheme: light;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #151a17; --surface: #1d241f; --ink: #e9e6dc; --muted: #9aa496;
+      --line: #2e3831; --pine: #7fb89c; --rust: #e08a6c; --gold: #d8b261;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 16px; line-height: 1.45; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 60px; }
+  h2 { font-family: Georgia, "Times New Roman", serif; font-weight: 500; margin: 0; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--line); padding-bottom: 22px; margin-bottom: 24px; }
+  .total-label { color: var(--muted); font-size: 14px; }
+  .total-value { font-family: Georgia, "Times New Roman", serif; font-size: clamp(2.2rem, 7vw, 3.4rem);
+    font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .status { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 16px;
+    display: flex; flex-direction: column; gap: 12px; }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .card-name { font-family: Georgia, serif; font-size: 1.2rem; word-break: break-word; }
+  .balance { font-family: Georgia, serif; font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+  .pos { color: var(--pine); } .neg { color: var(--rust); }
+  .link-btn { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 4px; text-decoration: underline; }
+  form.row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  form.row .wide { grid-column: 1 / -1; }
+  input, select, button.primary, button.secondary { font: inherit; font-size: 15px; border: 1px solid var(--line); border-radius: 4px;
+    padding: 9px 10px; background: var(--paper); color: var(--ink); min-width: 0; width: 100%; }
+  button.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); cursor: pointer; font-weight: 600; }
+  button.secondary { width: auto; cursor: pointer; }
+  button:disabled, input:disabled, select:disabled { opacity: .5; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  ul.moves { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; }
+  ul.moves li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center;
+    padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .amt { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+  .del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; padding: 2px 6px; }
+  .empty { color: var(--muted); font-size: 14px; padding: 8px 0; }
+  .section { margin-top: 36px; }
+  .reminder-form { display: grid; grid-template-columns: 2fr 1fr auto; gap: 8px; margin-bottom: 14px; }
+  .reminder { display: grid; grid-template-columns: auto 1fr auto auto; gap: 12px; align-items: center;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; margin-bottom: 8px; }
+  .reminder.done .rtext { text-decoration: line-through; color: var(--muted); }
+  .reminder.late .rdate { color: var(--rust); font-weight: 600; }
+  .rdate { font-size: 14px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rtext { word-break: break-word; }
+  .add-slot { margin-top: 16px; }
+  @media (max-width: 560px) {
+    .reminder-form { grid-template-columns: 1fr; }
+    .reminder { grid-template-columns: auto 1fr auto; }
+    .reminder .rdate { grid-column: 2; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section class="top">
+    <div>
+      <div class="total-label">Totale di tutti i tuoi slot</div>
+      <div class="total-value" id="grand-total">€ 0,00</div>
+      <div class="status" id="status">Caricamento…</div>
+    </div>
+    <div>
+      <button class="secondary" id="login" type="button" hidden>Accedi con Google</button>
+      <button class="secondary" id="logout" type="button" hidden>Esci</button>
+    </div>
+  </section>
+
+  <section>
+    <div class="grid" id="slots"></div>
+    <div class="add-slot">
+      <form id="new-slot-form" class="row" style="max-width:420px">
+        <input id="new-slot-name" placeholder="Nome nuovo slot, es. Risparmi vacanza" required maxlength="40">
+        <button class="primary" type="submit">Aggiungi slot</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2 style="margin-bottom:12px">Promemoria</h2>
+    <form id="reminder-form" class="reminder-form">
+      <input id="rem-text" placeholder="Cosa ricordare, es. Pagare rata auto" required maxlength="120">
+      <input id="rem-date" type="date" required>
+      <button class="primary" type="submit">Aggiungi</button>
+    </form>
+    <div id="reminders"></div>
+  </section>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getAuth, GoogleAuthProvider, signInWithRedirect, getRedirectResult,
+  onAuthStateChanged, signOut
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getFirestore, doc, getDoc, setDoc, onSnapshot
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyC24mhJvv3rpVWu34wIxPRhh9ytxE0pokM",
+  authDomain: "il-mio-denaro.firebaseapp.com",
+  projectId: "il-mio-denaro",
+  storageBucket: "il-mio-denaro.firebasestorage.app",
+  messagingSenderId: "528978994893",
+  appId: "1:528978994893:web:b1d9197f51a20e4db56b84"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const fmt = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" });
+
+let ref = null;
+let connected = false;
+let inFlight = 0;
+let pending = Promise.resolve();
+let state = defaultState();
+
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+function defaultState() {
+  return {
+    slots: [
+      { id: uid(), name: "Portafoglio", movs: [] },
+      { id: uid(), name: "Conto", movs: [] },
+      { id: uid(), name: "Mi devono dare", movs: [] },
+      { id: uid(), name: "Devo dare", movs: [] },
+      { id: uid(), name: "Macchina nuova", movs: [] }
+    ],
+    reminders: []
+  };
+}
+
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+function normalize(data) {
+  const s = clone(data || {});
+  if (!Array.isArray(s.slots)) s.slots = [];
+  if (!Array.isArray(s.reminders)) s.reminders = [];
+  return s;
+}
+
+function setStatus(t) { document.getElementById("status").textContent = t; }
+
+function setEditable(on) {
+  document.querySelectorAll("main form button, main form input, main form select")
+    .forEach(el => { el.disabled = !on; });
+}
+
+function save() {
+  if (!ref || !connected) return;
+  inFlight++;
+  const payload = clone(state);
+  setStatus("Salvataggio…");
+  pending = pending
+    .then(() => setDoc(ref, payload))
+    .then(() => setStatus("Salvato in rete"))
+    .catch(() => setStatus("Errore di salvataggio: riprova."))
+    .then(() => { inFlight--; });
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function balanceOf(slot) {
+  return slot.movs.reduce((sum, m) => sum + (m.type === "in" ? m.amount : -m.amount), 0);
+}
+
+function fmtDate(iso) {
+  if (!iso) return "";
+  const p = iso.split("-");
+  return p[2] + "/" + p[1] + "/" + p[0];
+}
+
+function todayIso() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+
+function findSlot(id) { return state.slots.find(s => s.id === id); }
+
+function render() {
+  let total = 0;
+  document.getElementById("slots").innerHTML = state.slots.map(slot => {
+    const bal = balanceOf(slot);
+    total += bal;
+    const cls = bal < 0 ? "neg" : "pos";
+    const movs = slot.movs.slice().reverse().map(m => {
+      const c = m.type === "in" ? "pos" : "neg";
+      const sign = m.type === "in" ? "+" : "−";
+      return `<li><div><div>${m.note ? esc(m.note) : (m.type === "in" ? "Entrata" : "Uscita")}</div>
+        <div class="meta">${fmtDate(m.date)}</div></div>
+        <span class="amt ${c}">${sign}${fmt.format(m.amount)}</span>
+        <button class="del" data-act="del-mov" data-slot="${slot.id}" data-id="${m.id}" aria-label="Elimina movimento">×</button></li>`;
+    }).join("");
+    return `<article class="card">
+      <div class="card-head"><div class="card-name">${esc(slot.name)}</div><div>
+        <button class="link-btn" data-act="rename-slot" data-slot="${slot.id}">rinomina</button>
+        <button class="link-btn" data-act="del-slot" data-slot="${slot.id}">elimina</button></div></div>
+      <div class="balance ${cls}">${fmt.format(bal)}</div>
+      <form class="row" data-form="mov" data-slot="${slot.id}">
+        <input name="amount" type="number" step="0.01" min="0.01" placeholder="Importo" required>
+        <select name="type"><option value="in">Entrata (+)</option><option value="out">Uscita (−)</option></select>
+        <input class="wide" name="note" placeholder="Nota (facoltativa)" maxlength="60">
+        <button class="primary wide" type="submit">Registra</button>
+      </form>
+      ${movs ? `<ul class="moves">${movs}</ul>` : '<div class="empty">Nessun movimento ancora.</div>'}
+    </article>`;
+  }).join("");
+
+  const gt = document.getElementById("grand-total");
+  gt.textContent = fmt.format(total);
+  gt.className = "total-value " + (total < 0 ? "neg" : "");
+  renderReminders();
+  setEditable(connected);
+}
+
+function renderReminders() {
+  const today = todayIso();
+  const list = state.reminders.slice().sort((a, b) => {
+    if (a.done !== b.done) return a.done ? 1 : -1;
+    return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+  });
+  const box = document.getElementById("reminders");
+  if (!list.length) { box.innerHTML = '<div class="empty">Nessun promemoria.</div>'; return; }
+  box.innerHTML = list.map(r => {
+    const late = !r.done && r.date < today;
+    return `<div class="reminder${r.done ? " done" : ""}${late ? " late" : ""}">
+      <input type="checkbox" data-act="toggle-rem" data-id="${r.id}"${r.done ? " checked" : ""} aria-label="Segna come fatto">
+      <div class="rtext">${esc(r.text)}</div>
+      <div class="rdate">${late ? "scaduto · " : ""}${fmtDate(r.date)}</div>
+      <button class="del" data-act="del-rem" data-id="${r.id}" aria-label="Elimina promemoria">×</button></div>`;
+  }).join("");
+}
+
+/* ---------- accesso ---------- */
+
+document.getElementById("login").addEventListener("click", () => {
+  signInWithRedirect(auth, new GoogleAuthProvider());
+});
+document.getElementById("logout").addEventListener("click", () => signOut(auth));
+
+getRedirectResult(auth).catch(err => setStatus("Accesso non riuscito: " + err.code));
+
+onAuthStateChanged(auth, async user => {
+  connected = false;
+  ref = null;
+  if (!user) {
+    state = defaultState();
+    document.getElementById("login").hidden = false;
+    document.getElementById("logout").hidden = true;
+    setStatus("Accedi con Google per salvare i dati in rete.");
+    render();
+    return;
+  }
+  document.getElementById("login").hidden = true;
+  document.getElementById("logout").hidden = false;
+  ref = doc(db, "denaro", user.uid);
+  setStatus("Caricamento…");
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      state = normalize(snap.data());
+    } else {
+      state = defaultState();
+      await setDoc(ref, clone(state));
+    }
+    connected = true;
+    setStatus("Salvato in rete · " + (user.email || ""));
+    render();
+    onSnapshot(ref, s => {
+      if (!s.exists() || inFlight > 0 || s.metadata.hasPendingWrites) return;
+      state = normalize(s.data());
+      render();
+    }, () => setStatus("Connessione interrotta: ricarica la pagina."));
+  } catch (err) {
+    setStatus("Errore di caricamento: controlla le regole di Firestore.");
+    render();
+  }
+});
+
+/* ---------- eventi ---------- */
+
+document.getElementById("slots").addEventListener("submit", e => {
+  const form = e.target;
+  if (form.getAttribute("data-form") !== "mov") return;
+  e.preventDefault();
+  const slot = findSlot(form.getAttribute("data-slot"));
+  const amount = parseFloat(form.elements.amount.value);
+  if (!slot || !(amount > 0)) return;
+  slot.movs.push({
+    id: uid(), amount: Math.round(amount * 100) / 100,
+    type: form.elements.type.value, note: form.elements.note.value.trim(), date: todayIso()
+  });
+  save(); render();
+});
+
+document.getElementById("slots").addEventListener("click", e => {
+  const btn = e.target.closest("[data-act]");
+  if (!btn) return;
+  const act = btn.getAttribute("data-act");
+  const slot = findSlot(btn.getAttribute("data-slot"));
+  if (act === "del-mov" && slot) {
+    slot.movs = slot.movs.filter(m => m.id !== btn.getAttribute("data-id"));
+  } else if (act === "rename-slot" && slot) {
+    const name = window.prompt("Nuovo nome dello slot:", slot.name);
+    if (name && name.trim()) slot.name = name.trim().slice(0, 40);
+  } else if (act === "del-slot" && slot) {
+    if (!window.confirm(`Eliminare lo slot "${slot.name}" e tutti i suoi movimenti?`)) return;
+    state.slots = state.slots.filter(s => s.id !== slot.id);
+  } else { return; }
+  save(); render();
+});
+
+document.getElementById("new-slot-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const input = document.getElementById("new-slot-name");
+  const name = input.value.trim();
+  if (!name) return;
+  state.slots.push({ id: uid(), name: name.slice(0, 40), movs: [] });
+  input.value = "";
+  save(); render();
+});
+
+document.getElementById("reminder-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const text = document.getElementById("rem-text").value.trim();
+  const date = document.getElementById("rem-date").value;
+  if (!text || !date) return;
+  state.reminders.push({ id: uid(), text, date, done: false });
+  document.getElementById("rem-text").value = "";
+  save(); render();
+});
+
+document.getElementById("reminders").addEventListener("click", e => {
+  const el = e.target.closest("[data-act]");
+  if (!el) return;
+  const id = el.getAttribute("data-id");
+  const act = el.getAttribute("data-act");
+  if (act === "del-rem") {
+    state.reminders = state.reminders.filter(r => r.id !== id);
+  } else if (act === "toggle-rem") {
+    state.reminders.forEach(r => { if (r.id === id) r.done = el.checked; });
+  } else { return; }
+  save(); render();
+});
+
+render();
+</script>
+</body>
+</html>
